@@ -1,7 +1,10 @@
 package com.davidconneely.eightbit.zx81;
 
 import com.davidconneely.eightbit.IBus;
+import com.davidconneely.eightbit.terminal.TerminalEngine;
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.Writer;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 
@@ -19,9 +22,9 @@ import java.util.function.LongSupplier;
  *   <li>{@code !} dumps the screen as the next TV frame starts, or after 0.1 seconds if there is no
  *       TV picture; {@code ?} writes only the dump's header line, straight away.
  *   <li>{@code [} and {@code ]} start and stop writing a line for each keyboard read.
- *   <li>{@code {x}} presses Ctrl and the digit or letter x, as at a terminal. So {@code {1}} to
- *       {@code {8}} set the speed to 1 to 8 times real speed, {@code {9}} runs as fast as possible,
- *       and {@code {k}} changes the keyboard mode. {@code {0}} freezes the emulator for good, as
+ *   <li>{@code {x}} presses Alt and the digit x, or Ctrl and the letter x. So {@code {1}} to {@code
+ *       {8}} set the speed to 1 to 8 times real speed, {@code {9}} runs as fast as possible, and
+ *       {@code {k}} changes the keyboard mode. {@code {0}} freezes the emulator for good, as
  *       emulated time stops, so the script can't get past a wait.
  * </ul>
  *
@@ -98,19 +101,19 @@ public final class ScriptedZX81 {
   }
 
   /**
-   * Press Ctrl and a digit or letter key, as at a terminal; for example, {@code ctrl('9')} runs as
+   * Press Alt and a digit key, or Ctrl and a letter key; for example, {@code ctrl('9')} runs as
    * fast as possible. Can be called from any thread.
    */
   public void ctrl(final char key) {
     keyboard.type(ctrlKey(key));
   }
 
-  /** The key typed by Ctrl and a digit or letter key. */
+  /** The key typed by Alt and a digit key, or Ctrl and a letter key. */
   private static HostKey ctrlKey(final char key) {
     if (key >= '0' && key <= '9') {
-      return HostKey.of(HostKey.MODIFIED_DIGIT_0 + key - '0');
+      return new HostKey(HostKey.MODIFIED_DIGIT_0 + key - '0');
     } else if (Character.isLetter(key)) {
-      return HostKey.of(Character.toUpperCase(key) & 0x1F);
+      return new HostKey(Character.toUpperCase(key) & 0x1F);
     }
     throw new IllegalArgumentException("Not a digit or letter: " + key);
   }
@@ -164,23 +167,37 @@ public final class ScriptedZX81 {
   }
 
   /** A terminal that shows nothing, and has no keys. */
-  private static final class SilentTerminal extends TerminalSupport {
-    @Override
-    void enableRawMode() {}
+  private static final class SilentTerminal implements TerminalEngine {
+    private final PrintWriter writer = new PrintWriter(Writer.nullWriter());
 
     @Override
-    void reset() {}
-
-    @Override
-    HostKey readKey() {
-      return null;
+    public int getRows() {
+      return 24;
     }
 
     @Override
-    void write(final int data) {}
+    public int getColumns() {
+      return 80;
+    }
 
     @Override
-    void print(final String text) {}
+    public PrintWriter writer() {
+      return writer;
+    }
+
+    @Override
+    public int readKey(final long timeoutMs) {
+      return EOF;
+    }
+
+    @Override
+    public void onInterrupt(final Runnable handler) {}
+
+    @Override
+    public void onResize(final Runnable handler) {}
+
+    @Override
+    public void close() {}
   }
 
   /** Types the script's keys, and runs its commands, as the emulator reads the keyboard. */
@@ -191,7 +208,7 @@ public final class ScriptedZX81 {
     private boolean trace;
 
     ScriptedKeyboard(
-        final TerminalSupport terminal,
+        final TerminalEngine terminal,
         final LongSupplier emulatedNanos,
         final IntConsumer speedKey) {
       super(terminal, emulatedNanos, speedKey);

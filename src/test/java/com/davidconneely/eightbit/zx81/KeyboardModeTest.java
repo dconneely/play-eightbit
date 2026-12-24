@@ -10,13 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 final class KeyboardModeTest {
-  private static final int VK_RETURN = 0x0D;
-  private static final int VK_LEFT = 0x25;
-  private static final int VK_NUMPAD5 = 0x65;
-  private static final int VK_OEM_PERIOD = 0xBE;
-
   private static long typed(final KeyboardMode mode, final int ch) {
-    return mode.keys(HostKey.of(ch));
+    return mode.keys(new HostKey(ch));
   }
 
   @Test
@@ -45,14 +40,15 @@ final class KeyboardModeTest {
   }
 
   @Test
-  void nativeKeyCodesAreKeysInTheSamePlace() {
-    // Shift+2 types '"' on a UK keyboard, but is still AND (ZX81 Shift+2).
-    assertEquals(shifted('2'), NATIVE.keys(new HostKey('"', '2', true)));
-    assertEquals(key('Q'), NATIVE.keys(new HostKey('q', 'Q', false)));
-    assertEquals(shifted('.'), NATIVE.keys(new HostKey('>', VK_OEM_PERIOD, true)));
-    assertEquals(shifted('\n'), NATIVE.keys(new HostKey('\r', VK_RETURN, true)), "FUNCTION");
-    assertEquals(key('5'), NATIVE.keys(new HostKey('5', VK_NUMPAD5, false)));
-    assertEquals(shifted('5'), NATIVE.keys(new HostKey('←', VK_LEFT, false)));
+  void nativeKeysAreKeysInTheSamePlace() {
+    // Terminals report the characters typed, not the keys, so these are for a US keyboard.
+    assertEquals(shifted('2'), typed(NATIVE, '@'), "Shift+2 is AND");
+    assertEquals(key('Q'), typed(NATIVE, 'q'));
+    assertEquals(shifted('.'), typed(NATIVE, '>'), "Shift+'.'");
+    assertEquals(key('\n'), typed(NATIVE, '\r'), "Shift+Enter types the same as Enter");
+    assertEquals(shifted('\n'), typed(NATIVE, 0x06), "Ctrl+F is FUNCTION");
+    assertEquals(key('5'), typed(NATIVE, '5'), "numeric keypad 5");
+    assertEquals(shifted('5'), typed(NATIVE, '←'));
   }
 
   @Test

@@ -1,6 +1,7 @@
 package com.davidconneely.eightbit.zx81;
 
 import com.davidconneely.eightbit.IBus;
+import com.davidconneely.eightbit.terminal.TerminalEngine;
 
 class TerminalDisplay {
   private static final int LEN_STATE = 68;
@@ -18,23 +19,16 @@ class TerminalDisplay {
     '█', '▟', '▙', '▄', '▜', '▐', '▚', '▗', 0x1FB90, 0x1FB91, 0x1FB92
   };
 
-  private final TerminalSupport terminal;
+  private final TerminalEngine terminal;
+  private final StringBuilder frame = new StringBuilder();
   private String state1 = sanitizeState(null), state2 = sanitizeState(null);
 
-  TerminalDisplay(final TerminalSupport terminal) {
+  /**
+   * @param terminal where the display is shown; it is already using the alternate screen buffer,
+   *     with the cursor hidden.
+   */
+  TerminalDisplay(final TerminalEngine terminal) {
     this.terminal = terminal;
-  }
-
-  /** Call this before starting the display to prepare it for use. */
-  void init() {
-    terminal.print("\u001B[?25l\u001B[?1049h"); // hide the cursor, use the alternate buffer.
-  }
-
-  /** Call this after using the display to release and reset it. */
-  void reset() {
-    terminal.print(
-        "\u001B[?1049l\u001B[?25h\u001B[0m"); // switch back to the normal buffer, show the cursor
-    // again, reset display attributes.
   }
 
   void state1(final String state) {
@@ -62,9 +56,9 @@ class TerminalDisplay {
   }
 
   /**
-   * Convert a screen from the display file into a UTF-8 and ANSI-escapes stream that can be
-   * displayed in a terminal. The stream starts with an ANSI-escape to move to the screen home.
-   * Always tries to show 24 lines.
+   * Convert a screen from the display file into text and ANSI escapes, and write it to the
+   * terminal. The frame starts with an ANSI escape to move to the screen home. Always tries to show
+   * 24 lines.
    *
    * @param bus interface to read bytes from the display file.
    * @param address address of the display file.
@@ -82,28 +76,32 @@ class TerminalDisplay {
     if ((ch & 0x40) != 0) { // skip any initial byte with bit6 set (usually 0x76 = `HALT`)
       ++address;
     }
-    terminal.print(
+    frame.setLength(0);
+    frame.append(
         "\u001B[H\u001B#6 \u001b[38;5;242msinclair \u001b[38;5;202mZX81\u001B[0m\u001B[K\r\n");
-    terminal.print(
+    frame.append(
         "\u001B#6\u001b[38;5;231m╭──────────────────────────────────╮\u001B[0m\u001B[K\r\n");
-    terminal.print(blankLine);
+    frame.append(blankLine);
     for (int i = 0; i < 24; ++i) {
-      terminal.print("\u001B#6\u001b[38;5;231m│" + paper + "\u001B[7m ");
+      frame.append("\u001B#6\u001b[38;5;231m│").append(paper).append("\u001B[7m ");
       address = renderLine(bus, address);
-      terminal.print(" \u001B[27;49m\u001b[38;5;231m│\u001B[0m\u001B[K\r\n");
+      frame.append(" \u001B[27;49m\u001b[38;5;231m│\u001B[0m\u001B[K\r\n");
     }
-    terminal.print(blankLine);
-    terminal.print(
+    frame.append(blankLine);
+    frame.append(
         "\u001B#6\u001b[38;5;231m╰──────────────────────────────────╯\u001B[0m\u001B[K\r\n");
     // 68 x 2 character status area under the main screen area.
-    terminal.print("  " + state1 + "  \u001B[0m\u001B[K\r\n");
-    terminal.print("  " + state2 + "  \u001B[0m\u001B[K");
+    frame.append("  ").append(state1).append("  \u001B[0m\u001B[K\r\n");
+    frame.append("  ").append(state2).append("  \u001B[0m\u001B[K");
+    final var out = terminal.writer();
+    out.append(frame);
+    out.flush();
   }
 
   /**
-   * Convert a line from the display file into a UTF-8 and ANSI-escapes stream that can be displayed
-   * in a terminal. Inverse video mode is always reset at the end of the line. Any bytes with bit 6
-   * set (usually 0x76) end the line.
+   * Convert a line from the display file into text and ANSI escapes, and add it to the frame.
+   * Inverse video mode is always reset at the end of the line. Any bytes with bit 6 set (usually
+   * 0x76) end the line.
    *
    * @param bus interface to read bytes from the display file.
    * @param address address of start of line.
@@ -122,43 +120,20 @@ class TerminalDisplay {
               || index
                   <= 10; // inverse video unless bit7 set (except for pre-inverted block graphics).
       if (inverted != inverse) {
-        terminal.print(inverse ? "\u001B[7m" : "\u001B[27m");
+        frame.append(inverse ? "\u001B[7m" : "\u001B[27m");
         inverted = inverse;
       }
-      writeCodepoint(((ch & 0x80) != 0 && index <= 10) ? codepoints2[index] : codepoints[index]);
+      frame.appendCodePoint(
+          ((ch & 0x80) != 0 && index <= 10) ? codepoints2[index] : codepoints[index]);
       ++column;
     }
     if (!inverted) {
-      terminal.print("\u001B[7m");
+      frame.append("\u001B[7m");
     }
     while (column < 32) { // only used with collapsed display file.
-      terminal.write(' ');
+      frame.append(' ');
       ++column;
     }
     return address;
-  }
-
-  /**
-   * Writes to the `stream` in UTF-8 (note that `enableRawMode` should also set the terminal to
-   * UTF-8 encoding).
-   *
-   * @param codepoint the Unicode codepoint to write as a set of UTF-8 bytes to the stream.
-   */
-  private void writeCodepoint(final int codepoint) {
-    if (codepoint <= 0x7F) /* 7-bits */ {
-      terminal.write(codepoint);
-    } else if (codepoint <= 0x7FF) /* 5-bits,6-bits */ {
-      terminal.write(0xC0 | ((codepoint & 0x7C0) >>> 6));
-      terminal.write(0x80 | (codepoint & 0x03F));
-    } else if (codepoint <= 0xFFFF) /* 4-bits,6-bits,6-bits */ {
-      terminal.write(0xE0 | ((codepoint & 0xF000) >>> 12));
-      terminal.write(0x80 | ((codepoint & 0x0FC0) >>> 6));
-      terminal.write(0x80 | (codepoint & 0x3F));
-    } else if (codepoint <= 0x1FFFFF) /* 3-bits,6-bits,6-bits,6-bits */ {
-      terminal.write(0xF0 | ((codepoint & 0x1C0000) >>> 18));
-      terminal.write(0x80 | ((codepoint & 0x03F000) >>> 12));
-      terminal.write(0x80 | ((codepoint & 0x000FC0) >>> 6));
-      terminal.write(0x80 | (codepoint & 0x3F));
-    }
   }
 }

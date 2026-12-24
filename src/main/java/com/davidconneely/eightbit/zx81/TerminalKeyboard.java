@@ -1,12 +1,14 @@
 package com.davidconneely.eightbit.zx81;
 
+import com.davidconneely.eightbit.terminal.TerminalEngine;
+import java.io.IOException;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
 
 /**
  * The ZX81 keyboard, typed at a terminal. Keys typed are mapped to ZX81 keys by the current {@link
  * KeyboardMode}, except for keys that control the emulator: Ctrl+C closes it, Ctrl+K changes to the
- * next keyboard mode, Ctrl or Alt with a digit sets the speed, and Tab makes the next key shifted.
+ * next keyboard mode, Alt with a digit sets the speed, and Tab makes the next key shifted.
  */
 class TerminalKeyboard {
   private static final int CTRL_C = 0x03;
@@ -18,10 +20,10 @@ class TerminalKeyboard {
   @FunctionalInterface
   interface Factory {
     TerminalKeyboard create(
-        TerminalSupport terminal, LongSupplier emulatedNanos, IntConsumer speedKey);
+        TerminalEngine terminal, LongSupplier emulatedNanos, IntConsumer speedKey);
   }
 
-  private final TerminalSupport terminal;
+  private final TerminalEngine terminal;
   private final LongSupplier emulatedNanos;
   private final IntConsumer speedKey;
   private final KeyboardBuffer buffer = new KeyboardBuffer();
@@ -32,12 +34,10 @@ class TerminalKeyboard {
   /**
    * @param terminal where key presses are read from.
    * @param emulatedNanos supplies the machine's emulated time.
-   * @param speedKey accepts the digit when Ctrl or Alt is held with a digit key.
+   * @param speedKey accepts the digit when Alt is held with a digit key.
    */
   TerminalKeyboard(
-      final TerminalSupport terminal,
-      final LongSupplier emulatedNanos,
-      final IntConsumer speedKey) {
+      final TerminalEngine terminal, final LongSupplier emulatedNanos, final IntConsumer speedKey) {
     this.terminal = terminal;
     this.emulatedNanos = emulatedNanos;
     this.speedKey = speedKey;
@@ -48,6 +48,7 @@ class TerminalKeyboard {
    * busy.
    */
   void start() {
+    terminal.onInterrupt(() -> shutdownRequested = true); // Ctrl+C, where the terminal handles it
     Thread.ofPlatform().name("terminal-keyboard").daemon().start(this::readTerminal);
   }
 
@@ -75,9 +76,11 @@ class TerminalKeyboard {
   private void readTerminal() {
     try {
       HostKey key;
-      while ((key = terminal.readKey()) != null && key.ch() != CTRL_C) {
+      while ((key = HostKeyReader.readKey(terminal::readKey)) != null && key.ch() != CTRL_C) {
         type(key);
       }
+    } catch (final IOException e) {
+      // the terminal can no longer be read
     } finally {
       shutdownRequested = true;
     }
@@ -90,7 +93,7 @@ class TerminalKeyboard {
    * @param ch the character typed.
    */
   void type(final char ch) {
-    type(HostKey.of(ch));
+    type(new HostKey(ch));
   }
 
   /**

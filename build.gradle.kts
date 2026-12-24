@@ -24,7 +24,8 @@ application {
 }
 
 dependencies {
-    implementation("org.fusesource.jansi:jansi:2.4.3")
+    implementation("org.jline:jline-terminal:4.7.1")
+    implementation("org.jline:jline-terminal-ffm:4.7.1")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

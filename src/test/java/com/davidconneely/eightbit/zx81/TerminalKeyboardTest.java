@@ -17,7 +17,7 @@ final class TerminalKeyboardTest {
       new TerminalKeyboard(null, () -> emulated, digit -> speed = digit);
 
   private void type(final int ch) {
-    keyboard.type(HostKey.of(ch));
+    keyboard.type(new HostKey(ch));
   }
 
   /** Ask for a key, and read the given row after the release time, when it is pressed. */

@@ -19,8 +19,8 @@ enum KeyboardMode {
   /**
    * Keys act as the keys in the same place on the ZX81: the 39 keys 0-9, A-Z, Enter, '.' and Space,
    * with or without Shift. Comma is Shift+'.' (the ZX81's comma), and the arrow keys are the ZX81's
-   * arrows (Shift+5 to Shift+8). Where the terminal reports only characters, not keys, this assumes
-   * a US keyboard layout, so (for example) '*' is Shift+8.
+   * arrows (Shift+5 to Shift+8). Terminals report characters, not keys, so this assumes a US
+   * keyboard layout, so (for example) '*' is Shift+8.
    */
   NATIVE,
 
@@ -62,13 +62,6 @@ enum KeyboardMode {
           Map.entry(',', shifted('.')),
           Map.entry('^', shifted('H'))); // ** (raise to the power)
 
-  // Windows virtual-key codes.
-  private static final int VK_RETURN = 0x0D;
-  private static final int VK_SPACE = 0x20;
-  private static final int VK_NUMPAD0 = 0x60;
-  private static final int VK_NUMPAD9 = 0x69;
-  private static final int VK_OEM_PERIOD = 0xBE;
-
   /** The next mode, in a cycle of all the modes. */
   KeyboardMode next() {
     final KeyboardMode[] modes = values();
@@ -82,7 +75,7 @@ enum KeyboardMode {
    */
   long keys(final HostKey key) {
     return switch (this) {
-      case NATIVE -> nativeKeys(key);
+      case NATIVE -> nativeKeys(key.ch());
       case CONVENIENCE -> convenienceKeys(key.ch());
       case GAMING ->
           switch (key.ch()) {
@@ -90,7 +83,7 @@ enum KeyboardMode {
             case '↓' -> key('6');
             case '↑' -> key('7');
             case '→' -> key('8');
-            default -> nativeKeys(key);
+            default -> nativeKeys(key.ch());
           };
     };
   }
@@ -111,12 +104,7 @@ enum KeyboardMode {
     return SHIFT | key(label);
   }
 
-  private static long nativeKeys(final HostKey key) {
-    final long keys = nativeKeyCodeKeys(key.keyCode());
-    if (keys != 0L) {
-      return key.shift() ? SHIFT | keys : keys;
-    }
-    final int ch = key.ch();
+  private static long nativeKeys(final int ch) {
     if (ch >= 'a' && ch <= 'z') {
       return key(Character.toUpperCase((char) ch));
     } else if ((ch >= 'A' && ch <= 'Z')) {
@@ -131,21 +119,6 @@ enum KeyboardMode {
       return shifted((char) ('0' + digit));
     }
     return commonKeys(ch);
-  }
-
-  /** The ZX81 key in the same place as a key on a PC keyboard, or 0 if there isn't one. */
-  private static long nativeKeyCodeKeys(final int keyCode) {
-    if (keyCode >= 'A' && keyCode <= 'Z' || keyCode >= '0' && keyCode <= '9') {
-      return key((char) keyCode);
-    } else if (keyCode >= VK_NUMPAD0 && keyCode <= VK_NUMPAD9) {
-      return key((char) ('0' + keyCode - VK_NUMPAD0));
-    }
-    return switch (keyCode) {
-      case VK_RETURN -> key('\n');
-      case VK_SPACE -> key(' ');
-      case VK_OEM_PERIOD -> key('.');
-      default -> 0L;
-    };
   }
 
   private static long convenienceKeys(final int ch) {

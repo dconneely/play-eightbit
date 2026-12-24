@@ -1,6 +1,8 @@
 package com.davidconneely.eightbit.zx81;
 
 import com.davidconneely.eightbit.IBus;
+import com.davidconneely.eightbit.terminal.TerminalEngine;
+import com.davidconneely.eightbit.terminal.jline.JLineTerminalEngine;
 import com.davidconneely.eightbit.z80.Core;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -29,7 +31,6 @@ public class ZX81Machine {
   /** Speed that runs instructions as fast as possible. */
   static final int UNTHROTTLED = -1;
 
-  private final TerminalSupport terminal;
   private final TerminalDisplay display;
   private final TerminalKeyboard keyboard;
   private final ZX81Bus bus;
@@ -44,17 +45,12 @@ public class ZX81Machine {
   private volatile int speed = 1; // multiple of real speed, FROZEN or UNTHROTTLED
   private Runnable frameStarted = () -> {};
 
-  ZX81Machine() {
-    this(TerminalSupport.get(), TerminalKeyboard::new);
-  }
-
   /**
-   * @param terminal where the display is shown.
+   * @param terminal where the display is shown and keys are read from.
    * @param keyboardFactory makes the keyboard, given this machine's terminal, emulated time and
    *     speed control.
    */
-  ZX81Machine(final TerminalSupport terminal, final TerminalKeyboard.Factory keyboardFactory) {
-    this.terminal = terminal;
+  ZX81Machine(final TerminalEngine terminal, final TerminalKeyboard.Factory keyboardFactory) {
     this.display = new TerminalDisplay(terminal);
     this.keyboard = keyboardFactory.create(terminal, this::emulatedNanos, this::speedKey);
     this.bus = new ZX81Bus(this.keyboard);
@@ -77,28 +73,15 @@ public class ZX81Machine {
         System.exit(2);
       }
     }
-    final ZX81Machine zx81 = new ZX81Machine();
-    zx81.keyboard.mode(mode);
-    zx81.loadRom();
-    try {
-      zx81.init();
+    try (TerminalEngine terminal = new JLineTerminalEngine()) {
+      final ZX81Machine zx81 = new ZX81Machine(terminal, TerminalKeyboard::new);
+      zx81.keyboard.mode(mode);
+      zx81.loadRom();
+      zx81.keyboard.start();
       zx81.run();
     } catch (final ShutdownException ex) {
       // do nothing.
-    } finally {
-      zx81.reset();
     }
-  }
-
-  private void init() {
-    terminal.enableRawMode();
-    display.init();
-    keyboard.start();
-  }
-
-  private void reset() {
-    display.reset();
-    terminal.reset();
   }
 
   /** Time on the emulated machine, from the instructions executed. */
