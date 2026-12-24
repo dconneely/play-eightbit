@@ -51,6 +51,9 @@ An emulator for the Zilog Z80 8-bit CPU, to allow machine emulation of the Sincl
   raw keyboard input. On Windows, you'll need a version (likely a recent build of Windows 10 or
   Windows 11) that supports virtual terminal processing (including ANSI escapes for 256-color
   terminals).
+- The terminal needs 72 columns, and 31 rows to show everything. With fewer rows, the emulator
+  leaves out the blank lines, title, borders and status lines, in that order. Below 24 rows, it
+  leaves out the top of the ZX81 screen.
 
 ## Emulator keys
 
